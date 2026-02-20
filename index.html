@@ -1,0 +1,136 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+
+    <title>PS/CSC/22/0248</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <script src="https://aframe.io/releases/1.7.1/aframe.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/aframe-extras@7.0.0/dist/aframe-extras.min.js"></script>
+  </head>
+
+  <body>
+    <a-scene
+      id="main-scene"
+      vr-mode-ui="enabled: false"
+      renderer="colorManagement: true; exposure: 0.9; toneMapping: ACESFilmic"
+    >
+      <a-assets>
+        <a-asset-item id="Model" src="HOME.glb"></a-asset-item>
+      </a-assets>
+
+      <!-- Normal A-Frame sky component -->
+      <a-sky color="#87CEAA"></a-sky>
+
+      <a-entity
+        id="character"
+        gltf-model="#Model"
+        animation-mixer
+        position="0 -40 -230"
+        rotation="0 -90 0"
+        scale="4 4 4"
+      ></a-entity>
+
+      <a-light type="ambient" intensity="0.4"></a-light>
+      <a-light type="directional" intensity="0.8" position="5 10 5"></a-light>
+
+      <a-entity id="player" position="-10 10 -60">
+        <a-camera id="main-camera" look-controls="enabled: false"></a-camera>
+      </a-entity>
+    </a-scene>
+
+    <script>
+      class NavigationController {
+        constructor() {
+          this.keys = {};
+          this.velocity = new THREE.Vector3();
+          this.position = new THREE.Vector3(-10, 10, -60);
+          this.theta = 0;
+          this.phi = 0;
+          this.init();
+        }
+
+        async init() {
+          const sceneEl = document.querySelector("a-scene");
+          sceneEl.addEventListener("loaded", () => {
+            this.scene = sceneEl.object3D;
+            this.player = document.getElementById("player");
+            this.camera = document.getElementById("main-camera").object3D;
+            this.setupInput();
+            this.startUpdateLoop();
+            document.getElementById("loading").style.display = "none";
+          });
+        }
+
+        setupInput() {
+          document.addEventListener(
+            "keydown",
+            (e) => (this.keys[e.key.toLowerCase()] = true),
+          );
+          document.addEventListener(
+            "keyup",
+            (e) => (this.keys[e.key.toLowerCase()] = false),
+          );
+          document.addEventListener("mousemove", (e) => {
+            if (document.pointerLockElement) {
+              this.theta -= e.movementX * 0.002;
+              this.phi -= e.movementY * 0.002;
+              this.phi = Math.max(-1.5, Math.min(1.5, this.phi));
+            }
+          });
+          document.body.onclick = () => document.body.requestPointerLock();
+        }
+
+        startUpdateLoop() {
+          let lastTime = performance.now();
+          const update = (now) => {
+            const dt = (now - lastTime) / 1000;
+            lastTime = now; // 1. Calculate direction vectors based on Y-axis (theta) only
+            // This prevents moving "into the ground" when looking down
+
+            const forward = new THREE.Vector3(
+              Math.sin(this.theta),
+              0,
+              Math.cos(this.theta),
+            );
+            const right = new THREE.Vector3(
+              Math.sin(this.theta - Math.PI / 2),
+              0,
+              Math.cos(this.theta - Math.PI / 2),
+            );
+
+            let moveDir = new THREE.Vector3(0, 0, 0);
+
+            if (this.keys["w"]) moveDir.add(forward.negate());
+            if (this.keys["s"]) moveDir.add(forward);
+            if (this.keys["a"]) moveDir.add(right.negate());
+            if (this.keys["d"]) moveDir.add(right); // Vertical movement
+
+            if (this.keys[" "]) moveDir.y += 1;
+            if (this.keys["control"]) moveDir.y -= 1;
+
+            let speed = this.keys["shift"] ? 40 : 12; // Apply movement
+
+            if (moveDir.length() > 0) {
+              moveDir.normalize().multiplyScalar(speed);
+            }
+
+            this.velocity.lerp(moveDir, 0.1);
+            this.position.add(this.velocity.clone().multiplyScalar(dt)); // Update Entities
+
+            this.player.setAttribute("position", this.position); // Update Camera Rotation
+
+            this.camera.quaternion.setFromEuler(
+              new THREE.Euler(this.phi, this.theta, 0, "YXZ"),
+            );
+
+            requestAnimationFrame(update);
+          };
+          requestAnimationFrame(update);
+        }
+      }
+      new NavigationController();
+    </script>
+  </body>
+</html>
